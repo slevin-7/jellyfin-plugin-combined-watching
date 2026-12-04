@@ -33,7 +33,18 @@ This plugin merges both sections into one, sorted chronologically by when you la
 
 ## Installation
 
-### From Release
+### From the Plugin Repository (recommended, gets automatic updates)
+
+1. In Jellyfin go to **Dashboard → Plugins → Repositories** (called **Catalog → ⚙** on some versions) and add:
+   ```
+   https://raw.githubusercontent.com/slevin-7/jellyfin-plugin-combined-watching/main/manifest.json
+   ```
+2. Open the **Catalog**, find **Combined Watching** and install it
+3. Restart Jellyfin
+
+Jellyfin then updates the plugin on its own with the daily "Update Plugins" task. If you installed the DLL by hand before, delete that `Combined Watching_*` folder first, otherwise Jellyfin will not update it.
+
+### From Release (manual)
 
 1. Download `Jellyfin.Plugin.CombinedWatching.dll` from the [latest release](../../releases/latest)
 2. Place it in your Jellyfin plugins directory:
@@ -56,6 +67,10 @@ dotnet build --configuration Release
 ```
 
 The compiled DLL will be at `bin/Release/net10.0/Jellyfin.Plugin.CombinedWatching.dll`.
+
+### Releasing (maintainer)
+
+Build, zip the DLL, attach the zip to the GitHub release, then add a version entry to `manifest.json` with `md5 -q <zip>` as checksum and the lowest supported Jellyfin version as `targetAbi`.
 
 ## Configuration
 

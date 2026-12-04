@@ -1,0 +1,29 @@
+[
+  {
+    "guid": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Combined Watching",
+    "description": "Merges Continue Watching and Next Up into one row.",
+    "overview": "One chronologically sorted home row instead of separate Continue Watching and Next Up sections. Requires the File Transformation plugin.",
+    "owner": "slevin-7",
+    "category": "General",
+    "imageUrl": "",
+    "versions": [
+      {
+        "version": "1.2.2.0",
+        "changelog": "Loads on every Jellyfin 12.x server (built against 12.0).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/slevin-7/jellyfin-plugin-combined-watching/releases/download/v1.2.2/combined-watching-v1.2.2.zip",
+        "checksum": "aad83ffad17239e686ebf76d6b503e3d",
+        "timestamp": "2026-12-04T07:20:00Z"
+      },
+      {
+        "version": "1.1.0.0",
+        "changelog": "Last version for Jellyfin 10.11.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://github.com/slevin-7/jellyfin-plugin-combined-watching/releases/download/v1.1.0/combined-watching-v1.1.0.zip",
+        "checksum": "f12b6ac5efaf0380dabd155f70a180e4",
+        "timestamp": "2026-04-15T18:43:21Z"
+      }
+    ]
+  }
+]
