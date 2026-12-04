@@ -28,7 +28,7 @@ This plugin merges both sections into one, sorted chronologically by when you la
 
 ## Requirements
 
-- **Jellyfin 12.x** (tested on 12.4; for 10.11 use v1.1.0)
+- **Jellyfin 12.0 or newer** (tested on 12.0, 12.2 and 12.4; for 10.11 use v1.1.0)
 - **[File Transformation Plugin](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation)** (required for web client injection)
 
 ## Installation
@@ -38,10 +38,14 @@ This plugin merges both sections into one, sorted chronologically by when you la
 1. Download `Jellyfin.Plugin.CombinedWatching.dll` from the [latest release](../../releases/latest)
 2. Place it in your Jellyfin plugins directory:
    ```
-   <jellyfin-config>/plugins/CombinedWatching_1.0.0.0/Jellyfin.Plugin.CombinedWatching.dll
+   <jellyfin-config>/plugins/Combined Watching_1.2.2.0/Jellyfin.Plugin.CombinedWatching.dll
    ```
 3. Restart Jellyfin
 4. Clear your browser cache and reload
+
+### Shows "Not Supported"?
+
+Jellyfin remembers a failed load in `meta.json` inside the plugin folder, even after you update Jellyfin or the plugin. Stop Jellyfin, delete the old `Combined Watching_*` folder(s), put the new DLL in a fresh folder and start Jellyfin again.
 
 ### Build from Source
 
