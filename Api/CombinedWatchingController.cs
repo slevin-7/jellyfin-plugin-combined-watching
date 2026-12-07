@@ -106,14 +106,12 @@ public class CombinedWatchingController : ControllerBase
                 OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) },
                 IsResumable = true,
                 Limit = effectiveLimit,
-                IncludeItemTypes = new[]
-                {
-                    BaseItemKind.Movie,
-                    BaseItemKind.Episode,
-                    BaseItemKind.Video,
-                    BaseItemKind.Audio,
-                    BaseItemKind.AudioBook
-                },
+                // Same shape as Jellyfin's own /UserItems/Resume: a single media type keeps the SQL on its index
+                // (Video+Audio or an item-type list made this query 4-6x slower), and the total count is never used.
+                MediaTypes = new[] { MediaType.Video },
+                Recursive = true,
+                EnableTotalRecordCount = false,
+                DtoOptions = dtoOptions,
                 IsVirtualItem = false,
                 ParentId = parentId ?? Guid.Empty
             };
@@ -264,6 +262,8 @@ public class CombinedWatchingController : ControllerBase
                 IsPlayed = true,
                 OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) },
                 Limit = seriesIds.Count * 2,
+                Recursive = true,
+                EnableTotalRecordCount = false,
                 IsVirtualItem = false
             });
 

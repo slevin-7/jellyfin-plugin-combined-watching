@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.2.3.0",
+        "changelog": "Continue Watching row loads about 3x faster.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/slevin-7/jellyfin-plugin-combined-watching/releases/download/v1.2.3/combined-watching-v1.2.3.zip",
+        "checksum": "50f4b24c29c4660237d94eb56aeda412",
+        "timestamp": "2026-12-07T10:01:59Z"
+      },
+      {
         "version": "1.2.2.0",
         "changelog": "Loads on every Jellyfin 12.x server (built against 12.0).",
         "targetAbi": "12.0.0.0",
