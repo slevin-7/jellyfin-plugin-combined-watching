@@ -9,6 +9,14 @@
     "imageUrl": "",
     "versions": [
       {
+        "version": "1.2.4.0",
+        "changelog": "Row is cached per user and the lookups run in parallel: ~0.02 s when nothing changed, ~0.5 s otherwise.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://github.com/slevin-7/jellyfin-plugin-combined-watching/releases/download/v1.2.4/combined-watching-v1.2.4.zip",
+        "checksum": "72378b33a19e5acf33ff265eac75fa72",
+        "timestamp": "2026-12-07T10:22:17Z"
+      },
+      {
         "version": "1.2.3.0",
         "changelog": "Continue Watching row loads about 3x faster.",
         "targetAbi": "12.0.0.0",

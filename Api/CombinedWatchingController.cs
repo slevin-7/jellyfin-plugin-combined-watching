@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Jellyfin.Data.Enums;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Plugin.CombinedWatching.Services;
 using MediaBrowser.Controller.Dto;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.TV;
@@ -29,6 +30,7 @@ public class CombinedWatchingController : ControllerBase
     private readonly ITVSeriesManager _tvSeriesManager;
     private readonly IDtoService _dtoService;
     private readonly IUserDataManager _userDataManager;
+    private readonly ResultCache _cache;
     private readonly ILogger<CombinedWatchingController> _logger;
 
     /// <summary>
@@ -40,6 +42,7 @@ public class CombinedWatchingController : ControllerBase
         ITVSeriesManager tvSeriesManager,
         IDtoService dtoService,
         IUserDataManager userDataManager,
+        ResultCache cache,
         ILogger<CombinedWatchingController> logger)
     {
         _userManager = userManager;
@@ -47,6 +50,7 @@ public class CombinedWatchingController : ControllerBase
         _tvSeriesManager = tvSeriesManager;
         _dtoService = dtoService;
         _userDataManager = userDataManager;
+        _cache = cache;
         _logger = logger;
     }
 
@@ -95,47 +99,40 @@ public class CombinedWatchingController : ControllerBase
         }
 
         var effectiveLimit = Math.Min(limit, config.MaxItems);
-        var seenIds = new HashSet<Guid>();
-        var allItems = new List<BaseItem>();
-
-        // 1. Resume items
-        try
+        var shape = string.Join(
+            '|',
+            effectiveLimit,
+            parentId,
+            enableImages,
+            imageTypeLimit,
+            enableUserData,
+            config.MaxDaysForNextUp,
+            string.Join(',', dtoOptions.Fields));
+        if (_cache.TryGet(user.Id, shape, out var cached))
         {
-            var resumeQuery = new InternalItemsQuery(user)
-            {
-                OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) },
-                IsResumable = true,
-                Limit = effectiveLimit,
-                // Same shape as Jellyfin's own /UserItems/Resume: a single media type keeps the SQL on its index
-                // (Video+Audio or an item-type list made this query 4-6x slower), and the total count is never used.
-                MediaTypes = new[] { MediaType.Video },
-                Recursive = true,
-                EnableTotalRecordCount = false,
-                DtoOptions = dtoOptions,
-                IsVirtualItem = false,
-                ParentId = parentId ?? Guid.Empty
-            };
-
-            var resumeResult = _libraryManager.GetItemsResult(resumeQuery);
-            _logger.LogInformation("CombinedWatching: Resume returned {Count} items", resumeResult.Items.Count);
-
-            foreach (var item in resumeResult.Items)
-            {
-                if (seenIds.Add(item.Id))
-                {
-                    allItems.Add(item);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "CombinedWatching: Resume query failed");
+            return cached;
         }
 
-        // 2. NextUp items
-        try
+        var version = _cache.Version(user.Id);
+
+        // The three lookups are independent, so run them side by side; each one handles its own failure.
+        var resumeTask = Task.Run(() => Safe("Resume", () => _libraryManager.GetItemsResult(new InternalItemsQuery(user)
         {
-            var cutoff = DateTime.UtcNow.AddDays(-config.MaxDaysForNextUp);
+            OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) },
+            IsResumable = true,
+            Limit = effectiveLimit,
+            // Same shape as Jellyfin's own /UserItems/Resume: a single media type keeps the SQL on its index
+            // (Video+Audio or an item-type list made this query 4-6x slower), and the total count is never used.
+            MediaTypes = new[] { MediaType.Video },
+            Recursive = true,
+            EnableTotalRecordCount = false,
+            DtoOptions = dtoOptions,
+            IsVirtualItem = false,
+            ParentId = parentId ?? Guid.Empty
+        }).Items));
+
+        var nextUpTask = Task.Run(() => Safe("NextUp", () =>
+        {
             var nextUpQuery = new NextUpQuery
             {
                 User = user,
@@ -143,7 +140,7 @@ public class CombinedWatchingController : ControllerBase
                 EnableTotalRecordCount = false,
                 EnableResumable = true,
                 EnableRewatching = false,
-                NextUpDateCutoff = cutoff
+                NextUpDateCutoff = DateTime.UtcNow.AddDays(-config.MaxDaysForNextUp)
             };
 
             if (parentId.HasValue)
@@ -151,24 +148,18 @@ public class CombinedWatchingController : ControllerBase
                 nextUpQuery.ParentId = parentId;
             }
 
-            var nextUpResult = _tvSeriesManager.GetNextUp(nextUpQuery, dtoOptions);
-            _logger.LogInformation("CombinedWatching: NextUp returned {Count} items", nextUpResult.Items.Count);
+            return _tvSeriesManager.GetNextUp(nextUpQuery, dtoOptions).Items;
+        }));
 
-            foreach (var item in nextUpResult.Items)
-            {
-                if (seenIds.Add(item.Id))
-                {
-                    allItems.Add(item);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "CombinedWatching: NextUp query failed");
-        }
+        // At most 2 * limit series can appear in the row; their last played date is among the most recent plays.
+        var seriesDatesTask = Task.Run(() => PrefetchSeriesDates(user, effectiveLimit * 4));
 
-        // 3. Prefetch series dates in one query (avoids N+1 per NextUp episode)
-        var seriesDates = PrefetchSeriesDates(user, allItems);
+        Task.WaitAll(resumeTask, nextUpTask, seriesDatesTask);
+
+        var seenIds = new HashSet<Guid>();
+        var allItems = resumeTask.Result.Concat(nextUpTask.Result).Where(i => seenIds.Add(i.Id)).ToList();
+        _logger.LogDebug("CombinedWatching: Resume {Resume}, NextUp {NextUp}", resumeTask.Result.Count, nextUpTask.Result.Count);
+        var seriesDates = seriesDatesTask.Result;
 
         // 4. Assign sort dates
         var itemsWithDates = allItems
@@ -198,11 +189,26 @@ public class CombinedWatchingController : ControllerBase
         // 4. Convert to DTOs
         var dtos = _dtoService.GetBaseItemDtos(finalItems, dtoOptions, user);
 
-        return new QueryResult<BaseItemDto>
+        var result = new QueryResult<BaseItemDto>
         {
             Items = dtos,
             TotalRecordCount = dtos.Count
         };
+        _cache.Set(user.Id, shape, version, result);
+        return result;
+    }
+
+    private IReadOnlyList<BaseItem> Safe(string name, Func<IReadOnlyList<BaseItem>> query)
+    {
+        try
+        {
+            return query();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "CombinedWatching: {Name} query failed", name);
+            return Array.Empty<BaseItem>();
+        }
     }
 
     /// <summary>
@@ -237,21 +243,9 @@ public class CombinedWatchingController : ControllerBase
     /// Prefetches the last played date per series in a single query, so GetSortDate
     /// doesn't need one query per NextUp episode.
     /// </summary>
-    private Dictionary<Guid, DateTime> PrefetchSeriesDates(User user, IEnumerable<BaseItem> items)
+    private Dictionary<Guid, DateTime> PrefetchSeriesDates(User user, int recentPlays)
     {
-        var seriesIds = items
-            .OfType<Episode>()
-            .Where(e => e.Series is not null)
-            .Select(e => e.Series!.Id)
-            .Distinct()
-            .ToList();
-
         var result = new Dictionary<Guid, DateTime>();
-
-        if (seriesIds.Count == 0)
-        {
-            return result;
-        }
 
         // Single query: get the most recently played episode per series
         try
@@ -261,7 +255,7 @@ public class CombinedWatchingController : ControllerBase
                 IncludeItemTypes = new[] { BaseItemKind.Episode },
                 IsPlayed = true,
                 OrderBy = new[] { (ItemSortBy.DatePlayed, SortOrder.Descending) },
-                Limit = seriesIds.Count * 2,
+                Limit = recentPlays,
                 Recursive = true,
                 EnableTotalRecordCount = false,
                 IsVirtualItem = false
